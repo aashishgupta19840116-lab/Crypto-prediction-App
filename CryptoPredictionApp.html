@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Forecast Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#9aa8c5;--text:#eef3ff;--accent:#6ee7b7;--red:#ff7b8a;--line:#28344e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#172544 0,#0b1020 55%);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text)}
+main{max-width:1000px;margin:auto;padding:24px 16px 40px}.head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.brand{font-weight:800;font-size:25px;letter-spacing:-.6px}.brand span{color:var(--accent)}.tag{color:var(--muted);font-size:12px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}.controls select,.controls button{background:#1a2540;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit}.controls button{background:var(--accent);color:#082018;font-weight:700;border:0;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{background:linear-gradient(145deg,#18233b,#121a2d);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}.wide{grid-column:1/-1}.label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:1px}.price{font-size:28px;font-weight:800;margin:8px 0}.change{font-weight:700}.up{color:var(--accent)}.down{color:var(--red)}.muted{color:var(--muted)}.signal{font-size:24px;font-weight:800;margin:8px 0}.meter{height:8px;background:#293650;border-radius:10px;overflow:hidden;margin:12px 0}.meter div{height:100%;background:var(--accent);width:50%}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}.stat{background:#10182a;border-radius:12px;padding:12px}.stat b{display:block;margin-top:6px;font-size:18px}.chart{width:100%;height:220px;display:block;margin-top:10px}.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:18px}.status{margin:12px 0;color:var(--muted);font-size:13px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.stats{grid-template-columns:1fr 1fr}.price{font-size:25px}}
+</style>
+</head>
+<body><main>
+<div class="head"><div><div class="brand">Crypto <span>Forecast</span> Lab</div><div class="tag">Market dashboard · Technical signal prototype</div></div><div class="tag">Data: CoinGecko public API</div></div>
+<div class="controls">
+<select id="coin"><option value="bitcoin">Bitcoin (BTC)</option><option value="ethereum">Ethereum (ETH)</option><option value="solana">Solana (SOL)</option><option value="binancecoin">BNB</option><option value="ripple">XRP</option></select>
+<select id="period"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="90">90 days</option></select>
+<button id="refresh">Refresh forecast</button>
+</div><div class="status" id="status">Loading market data…</div>
+<div class="grid">
+<section class="card"><div class="label">Current price (USD)</div><div class="price" id="price">—</div><div id="change" class="change">—</div></section>
+<section class="card"><div class="label">Heuristic outlook</div><div class="signal" id="signal">—</div><div class="muted" id="signalText">—</div><div class="meter"><div id="meter"></div></div><div class="muted" id="confidence">—</div></section>
+<section class="card"><div class="label">Momentum (RSI 14)</div><div class="price" id="rsi">—</div><div class="muted" id="rsiText">—</div></section>
+<section class="card wide"><div class="label">Price history</div><canvas id="chart" class="chart"></canvas><div class="muted" id="chartLabel"></div></section>
+<section class="card wide"><div class="label">Indicator snapshot</div><div class="stats">
+<div class="stat"><span class="muted">SMA 20</span><b id="sma20">—</b></div><div class="stat"><span class="muted">SMA 50</span><b id="sma50">—</b></div><div class="stat"><span class="muted">Trend</span><b id="trend">—</b></div>
+</div></section></div>
+<div class="note">Forecast is a simple technical-indicator estimate based on recent price history—not a guaranteed price target or financial advice. It does not account for news, liquidity, funding, or sudden volatility. Crypto is highly risky; avoid using this as a reason to trade with high leverage. API availability may vary.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let prices=[];
+const fmt=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:n<1?5:2});
+function sma(a,n){return a.length<n?null:a.slice(-n).reduce((s,x)=>s+x,0)/n}
+function rsi(a,n=14){if(a.length<=n)return null;let gains=0,loss=0;for(let i=a.length-n;i<a.length;i++){let d=a[i]-a[i-1];if(d>0)gains+=d;else loss-=d}if(!loss)return 100;return 100-100/(1+gains/loss)}
+function draw(a){const c=$('chart'),ctx=c.getContext('2d'),dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);if(!a.length)return;let mn=Math.min(...a),mx=Math.max(...a),pad=12;ctx.strokeStyle='#6ee7b7';ctx.lineWidth=2;ctx.beginPath();a.forEach((v,i)=>{let x=pad+i/(a.length-1)*(w-pad*2),y=h-pad-(v-mn)/(mx-mn||1)*(h-pad*2);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#9aa8c5';ctx.font='11px system-ui';ctx.fillText(fmt(mx),pad,12);ctx.fillText(fmt(mn),pad,h-3)}
+async function load(){const id=$('coin').value,days=$('period').value;$('status').textContent='Fetching market data…';try{
+let [m,h]=await Promise.all([fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${id}&price_change_percentage=24h`).then(r=>{if(!r.ok)throw Error('Market API returned '+r.status);return r.json()}),fetch(`https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=usd&days=${days}`).then(r=>{if(!r.ok)throw Error('History API returned '+r.status);return r.json()})]);
+let coin=m[0];prices=h.prices.map(x=>x[1]);if(prices.length<15)throw Error('Not enough history returned');let current=coin.current_price,chg=coin.price_change_percentage_24h, s20=sma(prices,20),s50=sma(prices,50),rv=rsi(prices);
+$('price').textContent=fmt(current);$('change').textContent=(chg>=0?'+':'')+chg.toFixed(2)+'% in 24h';$('change').className='change '+(chg>=0?'up':'down');$('rsi').textContent=rv?rv.toFixed(1):'—';$('rsiText').textContent=rv>70?'Potentially overbought':rv<30?'Potentially oversold':'Neutral momentum';$('sma20').textContent=s20?fmt(s20):'Insufficient';$('sma50').textContent=s50?fmt(s50):'Insufficient';
+let score=0;if(s20&&current>s20)score++;else score--;if(s50&&current>s50)score++;else if(s50)score--;if(rv>55)score++;else if(rv<45)score--;let direction=score>=2?'Bullish bias':score<=-2?'Bearish bias':'Neutral / mixed';$('signal').textContent=direction;$('signal').className='signal '+(score>=2?'up':score<=-2?'down':'');$('signalText').textContent='Rule-based trend and momentum reading';$('meter').style.width=(Math.max(10,Math.min(90,50+score*20)))+'%';$('confidence').textContent='Signal strength: '+(Math.abs(score)>=2?'Moderate':'Low')+' (not probability)';$('trend').textContent=s20&&s50?(s20>s50?'Uptrend':'Downtrend'):'Not enough data';draw(prices);$('chartLabel').textContent=days+'-day historical prices · '+prices.length+' observations';$('status').textContent='Updated '+new Date().toLocaleTimeString();
+}catch(e){$('status').textContent='Could not load data: '+e.message+'. Try again shortly; public API may rate-limit requests.'}}
+$('refresh').addEventListener('click',load);$('coin').addEventListener('change',load);$('period').addEventListener('change',load);window.addEventListener('resize',()=>draw(prices));load();
+</script></body></html>
